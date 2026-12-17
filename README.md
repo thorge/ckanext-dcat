@@ -1,12 +1,12 @@
 # ckanext-dcat
 
 
-[![Tests](https://github.com/ckan/ckanext-dcat/workflows/Tests/badge.svg?branch=master)](https://github.com/ckan/ckanext-dcat/actions)
-[![Code Coverage](http://codecov.io/github/ckan/ckanext-dcat/coverage.svg?branch=master)](http://codecov.io/github/ckan/ckanext-dcat?branch=master)
+[![Tests](https://github.com/ckan/ckanext-dcat/actions/workflows/test.yml/badge.svg)](https://github.com/ckan/ckanext-dcat/actions)
 
 
 Ckanext-dcat is a [CKAN](https://github.com/ckan/ckan) extension that helps data publishers expose and consume metadata as serialized RDF documents using [DCAT](https://github.com/ckan/ckan).
 
+This extension is currently supported in CKAN 2.10 and CKAN 2.11.
 
 > [!IMPORTANT]
 > Read the documentation for a full user guide:
@@ -23,7 +23,7 @@ In terms of CKAN features, this extension offers:
 
 * An [RDF Harvester](https://docs.ckan.org/projects/ckanext-dcat/en/latest/harvester) that allows importing RDF serializations from other catalogs to create CKAN datasets (`dcat_rdf_harvester` plugin).
 
-* Other features like [Command Line Interface](https://docs.ckan.org/projects/ckanext-dcat/en/latest/cli) or support for indexing in [Google Dataset Search](https://docs.ckan.org/projects/ckanext-dcat/en/latest/google-dataset-search).
+* Other features like [Command Line Interface](https://docs.ckan.org/projects/ckanext-dcat/en/latest/cli), support for indexing in [Google Dataset Search](https://docs.ckan.org/projects/ckanext-dcat/en/latest/google-dataset-search) or endpoints for exposing datasets in the [Croissant ML](https://docs.ckan.org/projects/ckanext-dcat/en/latest/croissant) format.
 
 
 These are implemented internally using:
@@ -42,6 +42,8 @@ These are implemented internally using:
 To run the tests do:
 
     pytest --ckan-ini=test.ini ckanext/dcat/tests
+
+Note that there are tests relying on having [ckanext-harvest](https://github.com/ckan/ckanext-harvest), [ckanext-scheming](https://github.com/ckan/ckanext-scheming) and [ckanext-fluent](https://github.com/ckan/ckanext-fluent) installed.
 
 ## Releases
 

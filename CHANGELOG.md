@@ -1,7 +1,107 @@
 # Changelog
 
-## [Unreleased](https://github.com/ckan/ckanext-dcat/compare/v2.0.0...HEAD)
+## [Unreleased](https://github.com/ckan/ckanext-dcat/compare/v2.4.6...HEAD)
 
+## [v2.4.6](https://github.com/ckan/ckanext-dcat/compare/v2.4.5...v2.4.6) - 2026-12-10
+
+* Fix dataset indexing failing when groups-field has repeating_subfields set ([#387](https://github.com/ckan/ckanext-dcat/pull/387))
+* Fix `AttributeError` when serializing access services with `contact` or `publisher` as a list ([#392](https://github.com/ckan/ckanext-dcat/pull/392))
+
+## [v2.4.5](https://github.com/ckan/ckanext-dcat/compare/v2.4.4...v2.4.5) - 2026-11-03
+
+* [GHSA-j239-6m7f-wvhg (CVE pending)](https://github.com/ckan/ckanext-dcat/security/advisories/GHSA-j239-6m7f-wvhg): ReDoS (CPU denial-of-service) in Accept-header parsing
+* [GHSA-4w94-8644-qf35 (CVE pending)](https://github.com/ckan/ckanext-dcat/security/advisories/GHSA-4w94-8644-qf35): Uncontrolled recursion in `_agents_details()`
+
+
+## [v2.4.4](https://github.com/ckan/ckanext-dcat/compare/v2.4.3...v2.4.4) - 2026-05-22
+
+* Support for CKAN 2.12 ([#379](https://github.com/ckan/ckanext-dcat/pull/379))
+* Fix bug in geometry serialization, locn:Geometry -> locn:geometry ([#381](https://github.com/ckan/ckanext-dcat/pull/381))
+* Fallback to GET request on harvesters when HEAD requests fails with more error codes ([#381](https://github.com/ckan/ckanext-dcat/pull/381))
+
+
+## [v2.4.3](https://github.com/ckan/ckanext-dcat/compare/v2.4.2...v2.4.3) - 2026-05-22
+
+* Python 3.14 support ([#377](https://github.com/ckan/ckanext-dcat/pull/377))
+* Fix version property on DCAT AP v3 (owl.versionInfo -> dcat.version) ([#378](https://github.com/ckan/ckanext-dcat/pull/378))
+* Support multiple temporal coverage periods ([#375](https://github.com/ckan/ckanext-dcat/pull/375))
+* Fix ontology for adms:status ([#364](https://github.com/ckan/ckanext-dcat/pull/364))
+* Fix translation for contact name ([#367](https://github.com/ckan/ckanext-dcat/pull/367))
+* Fix Croissant helper chaining ([#366](https://github.com/ckan/ckanext-dcat/pull/366))
+
+## [v2.4.2](https://github.com/ckan/ckanext-dcat/compare/v2.4.1...v2.4.2) - 2025-10-14
+
+* Improve handling of multilingual properties in Agent properties ([#360](https://github.com/ckan/ckanext-dcat/pull/360))
+* Fix `AttributeError` on CKAN 2.12 ([#363](https://github.com/ckan/ckanext-dcat/pull/363))
+
+## [v2.4.1](https://github.com/ckan/ckanext-dcat/compare/v2.4.0...v2.4.1) - 2025-09-25
+
+* Fix regression redirect from /dataset to /dataset_series ([#362](https://github.com/ckan/ckanext-dcat/pull/362))
+* Provide default language in Croissant JSON-LD context ([#361](https://github.com/ckan/ckanext-dcat/pull/361))
+* Added [`IDCATURIGenerator`](https://docs.ckan.org/projects/ckanext-dcat/en/latest/uri-customization/)
+  plugin interface to allow customization of the URIs generation ([#351](https://github.com/ckan/ckanext-dcat/pull/351))
+* Added support for new fields to DCAT classes: `dcat:Dataset` (`prov:wasGeneratedBy`, `prov:qualifiedAttribution`,
+  `dcat:hasVersion`), `dcat:Catalog` (`foaf:homepage`), `dcat:DataService` (`dct:conformsTo`, `dct:format`, 
+  `dct:identifier`, `dct:language`, `dct:rights`, `dcat:landingPage`, `dcat:keyword`) ([#352](https://github.com/ckan/ckanext-dcat/pull/352))
+* Add HealthDCAT-AP mapping to CKAN field mapping table ([#347](https://github.com/ckan/ckanext-dcat/pull/347))
+* Docs: Add HealthDCAT-AP mapping to CKAN field mapping table ([#347](https://github.com/ckan/ckanext-dcat/pull/347))
+
+
+## [v2.4.0](https://github.com/ckan/ckanext-dcat/compare/v2.3.0...v2.4.0) - 2025-05-20
+
+* Add support for [Dataset Series](https://docs.ckan.org/projects/ckanext-dcat/en/latest/dataset-series/) via integration with [ckanext-dataset-series](https://github.com/ckan/ckanext-dataset-series).
+  Ckanext-dataset-series takes care of all the underlying management of the series, and ckanext-dcat exposes them
+  using `dcat:DatasetSeries` classes. Check the [documentation](https://docs.ckan.org/projects/ckanext-dcat/en/latest/dataset-series/) for all details on how to set them up.
+* Add `trusted_data_holder` field to HealthDCAT-AP schema ([#345](https://github.com/ckan/ckanext-dcat/pull/345))
+* Fix TIME namespace definition to include trailing hash (`#`), ensuring compliance with W3C Time Ontology and DCAT-AP. This may require updates for custom profiles relying on the old variant. ([#344](https://github.com/ckan/ckanext-dcat/pull/344))
+* Add missing URIRefOrLiteral import in profiles module. ([#343](https://github.com/ckan/ckanext-dcat/pull/343))
+
+## [v2.3.0](https://github.com/ckan/ckanext-dcat/compare/v2.2.0...v2.3.0) - 2025-02-25
+
+* New profile to support the [Croissant](https://mlcommons.org/working-groups/data/croissant/) format.
+  Croissant is a community standard for describing ML datasets. The new `croissant` plugin allows a CKAN site to
+  expose its datasets using the [Croissant format specification](https://docs.mlcommons.org/croissant/docs/croissant-spec.html). Check the [documentation](https://docs.ckan.org/projects/ckanext-dcat/en/latest/croissant/) for more information on schema mapping, features supported and examples. Thanks to [@Reikyo](https://github.com/Reikyo) for their contributions ([#339](https://github.com/ckan/ckanext-dcat/pull/339), [#341](https://github.com/ckan/ckanext-dcat/pull/341))
+* Fix `has_version` in HealthDCAT schema ([#336](https://github.com/ckan/ckanext-dcat/pull/336))
+* Include dependencies in pyproject.toml, publish extension on PyPI. This means that starting from ckanext-dcat 2.3.0 the extension can be installed by running:
+    ```
+      pip install ckanext-dcat
+    ```
+  The requirements files (`requirements.txt` and `dev-requirements.txt`) have been kept in place, so all
+  existing installation workflows should keep working.
+
+
+## [v2.2.0](https://github.com/ckan/ckanext-dcat/compare/v2.1.0...v2.2.0) - 2025-01-30
+
+* New profile for the [HealthDCAT-AP](https://healthdcat-ap.github.io/) application profile. Check the
+  [documentation](https://docs.ckan.org/projects/ckanext-dcat/en/latest/application-profiles/#healthdcat-ap) for all details. Thanks to folks at Health-RI for the contribution
+  ([#326](https://github.com/ckan/ckanext-dcat/pull/326))
+* Support for Qualified relations at the `dcat:Dataset` level in all DCAT base profiles ([97ca441](https://github.com/ckan/ckanext-dcat/commit/97ca441ec80bd68060638da9e84662da0c656de6))
+* Fix parsing of spatial properties when using scheming ([#327](https://github.com/ckan/ckanext-dcat/pull/327))
+* Add VCARD.hasURL property parsing/serialization ([#324](https://github.com/ckan/ckanext-dcat/pull/324))
+* Support for rdflib 7.2 (date parsing) ([#323](https://github.com/ckan/ckanext-dcat/pull/323))
+* Fix: Move has version from distribution to dataset ([#322](https://github.com/ckan/ckanext-dcat/pull/322))
+* Decouple `dcat` and `structured_data` plugins ([#329](https://github.com/ckan/ckanext-dcat/pull/329))
+
+## [v2.1.0](https://github.com/ckan/ckanext-dcat/compare/v2.0.0...v2.1.0) - 2024-10-31
+
+* New base profile for the [DCAT US v3](https://doi-do.github.io/dcat-us/) specification.
+  All mandatory properties and most of the recommended and optional ones are supported. During the
+  implementation of this work a few adjustments have been done to the base DCAT profile ([#314](https://github.com/ckan/ckanext-dcat/pull/314)) :
+
+    * Support for temporal and spatial resolutions in distributions, which were missing on the DCAT AP profiles
+    * Allow multiple values for dct:creator in DCAT AP
+
+* Multilingual support in DCAT profiles. Multilingual support is provided via integration
+  with [ckanext-fluent](https://github.com/ckan/ckanext-fluent). Check the [documentation](https://docs.ckan.org/projects/ckanext-dcat/en/latest/profiles/#multilingual-support) for full details ([#318](https://github.com/ckan/ckanext-dcat/pull/318))
+* At the serialization level, a new triple will be added for each of the defined languages
+* Support for multiple agents when parsing ([#317](https://github.com/ckan/ckanext-dcat/pull/317))
+* Improve serialization of statements, using RDFS.label in line with the DCAT 3 spec recommendation ([#313](https://github.com/ckan/ckanext-dcat/pull/313))
+* Store UIDs from contact clases ([#312](https://github.com/ckan/ckanext-dcat/pull/312))
+* Fix input issues for access_rights field ([#309](https://github.com/ckan/ckanext-dcat/pull/309))
+* Add `has_version` to the full DCAT AP schema ([#306](https://github.com/ckan/ckanext-dcat/pull/306))
+* Add pyproject.toml file ([#304](https://github.com/ckan/ckanext-dcat/pull/304))
+* Decouple extension from ckanext-scheming ([#303](https://github.com/ckan/ckanext-dcat/pull/303))
+* Add support for dct:creator in base DCAT profiles ([#302](https://github.com/ckan/ckanext-dcat/pull/302))
 * Fix DCAT date validator on empty values ([#297](https://github.com/ckan/ckanext-dcat/pull/297))
 * Add support for hydra collection type PartialCollectionView ([#299](https://github.com/ckan/ckanext-dcat/pull/299))
 
@@ -9,7 +109,7 @@
 
 * New profile for [DCAT-AP v3](https://semiceu.github.io/DCAT-AP/releases/3.0.0), `euro_dcat_ap_3`, which is now
   the default. Existing sites willing to stick with DCAT-AP v2.x can specify the profile in the configuration if they
-  are not doing so yet (`ckan.dcat.rdf.profiles = euro_dcat_ap_2`). The new `euro_dcat_ap_3` profile relies on 
+  are not doing so yet (`ckan.dcat.rdf.profiles = euro_dcat_ap_2`). The new `euro_dcat_ap_3` profile relies on
   ckanext-scheming metadata schemas (see below).
 * Support for standard CKAN [ckanext-scheming](https://github.com/ckan/ckanext-scheming) schemas.
   The DCAT profiles now seamlessly integrate with fields defined via the YAML or JSON scheming files.
@@ -23,7 +123,7 @@
     * Actual list support in the API output for list properties like `dct:language`
     * Multiple objects now allowed for properties like `dcat:ContactPoint`, `dct:spatial` or `dct:temporal`
     * Custom validators for date values that allow `xsd:gYear`, `xsd:gYearMonth`, `xsd:date` and `xsd:dateTime`
-  
+
 * [SHACL validation](https://github.com/SEMICeu/DCAT-AP/tree/master/releases/2.1.1) for DCAT-AP 2.1.1 profile (scheming and legacy).
   SHACL validation made surface the following issues in the existing profiles, which are now fixed ([#288](https://github.com/ckan/ckanext-dcat/pull/288)):
     * Cast `dcat:byteSize` and `dcat:spatialResolutionInMeters` as Decimal, not float

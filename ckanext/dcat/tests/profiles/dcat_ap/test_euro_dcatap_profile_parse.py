@@ -1,5 +1,3 @@
-from builtins import str
-from builtins import object
 import json
 
 import pytest
@@ -114,12 +112,19 @@ class TestEuroDCATAPProfileParsing(BaseParseTest):
         assert _get_extra_value('publisher_url') == 'http://some.org'
         assert _get_extra_value('publisher_type') == 'http://purl.org/adms/publishertype/NonProfitOrganisation'
         assert _get_extra_value('publisher_identifier') == 'https://ror.org/05wg1m734'
+        assert _get_extra_value('creator_uri') == 'http://example.org/creator-org'
+        assert _get_extra_value('creator_name') == 'Creating Organization for dataset 1'
+        assert _get_extra_value('creator_email') == 'creator@example.org'
+        assert _get_extra_value('creator_url') == 'http://example.org'
+        assert _get_extra_value('creator_type') == 'http://purl.org/adms/publishertype/NonProfitOrganisation'
+        assert _get_extra_value('creator_identifier') == 'https://ror.org/05wg1m735'
         assert _get_extra_value('contact_name') == 'Point of Contact'
         # mailto gets removed for storage and is added again on output
         assert _get_extra_value('contact_email') == 'contact@some.org'
         assert _get_extra_value('access_rights') == 'public'
         assert _get_extra_value('provenance') == 'Some statement about provenance'
         assert _get_extra_value('dcat_type') == 'test-type'
+        assert _get_extra_value('homepage') == 'http://dataset.info.org/home'
 
         #  Lists
         assert sorted(_get_extra_value_as_list('language')) == [u'ca', u'en', u'es']

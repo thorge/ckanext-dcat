@@ -1,6 +1,6 @@
 site_name: ckanext-dcat
-#site_url: https://docs.ckan.org/projects/ckanext-dcat
-site_url: http://localhost:8000
+site_url: https://docs.ckan.org/projects/ckanext-dcat
+#site_url: http://localhost:8000
 
 site_description: >-
   The documentation of ckanext-dcat, a CKAN extension that allows to expose
@@ -57,6 +57,9 @@ markdown_extensions:
       alternate_style: true
   - pymdownx.snippets
 
+extra_javascript:
+  - https://unpkg.com/tablesort@5.3.0/dist/tablesort.min.js
+  - _js/tablesort.js
 
 extra_css:
   - _css/extra.css
@@ -67,12 +70,16 @@ nav:
   - DCAT support:
     - 'endpoints.md'
     - DCAT ↔  CKAN mapping: 'mapping.md'
-    - 'profiles.md'
+    - Dataset Series: 'dataset-series.md'
+    - Base profiles: 'profiles.md'
+    - Application profiles: 'application-profiles.md'
+    - Writing profiles: 'writing-profiles.md'
   - Other features:
     - 'harvester.md'
     - Google Dataset Search: 'google-dataset-search.md'
+    - Croissant ML: 'croissant.md'
+    - URI Customization: 'uri-customization.md'
     - CLI: 'cli.md'
-    - Configuration reference: 'configuration.md'
-#  - CHANGELOG: 'https://github.com/ckan/ckanext-dcat/blob/master/CHANGELOG.md'
-
+  - Configuration reference: 'configuration.md'
+  - Contributing: 'contributing.md'
   - CHANGELOG: 'changelog.md'

@@ -60,7 +60,7 @@ def _results_count(results_graph):
 )
 def test_validate_dcat_ap_2_graph_shapes():
 
-    graph = graph_from_dataset("ckan_full_dataset_dcat_ap_2.json")
+    graph = graph_from_dataset("ckan_full_dataset_dcat_ap.json")
 
     # dcat-ap_2.1.1_shacl_shapes.ttl: constraints concerning existance, domain and
     # literal range, and cardinalities.
@@ -84,7 +84,7 @@ def test_validate_dcat_ap_2_graph_shapes():
 )
 def test_validate_dcat_ap_2_graph_shapes_recommended():
 
-    graph = graph_from_dataset("ckan_full_dataset_dcat_ap_2.json")
+    graph = graph_from_dataset("ckan_full_dataset_dcat_ap.json")
 
     # dcat-ap_2.1.1_shacl_shapes_recommended.ttl: constraints concerning existance
     # of recommended properties.
@@ -99,7 +99,7 @@ def test_validate_dcat_ap_2_graph_shapes_recommended():
 @pytest.mark.ckan_config("ckanext.dcat.rdf.profiles", "euro_dcat_ap_2")
 def test_validate_dcat_ap_2_legacy_graph_shapes():
 
-    graph = graph_from_dataset("ckan_full_dataset_dcat_ap_2_legacy.json")
+    graph = graph_from_dataset("ckan_full_dataset_dcat_ap_legacy.json")
 
     # dcat-ap_2.1.1_shacl_shapes.ttl: constraints concerning existance, domain and
     # literal range, and cardinalities.
@@ -114,7 +114,7 @@ def test_validate_dcat_ap_2_legacy_graph_shapes():
 @pytest.mark.ckan_config("ckanext.dcat.rdf.profiles", "euro_dcat_ap_2")
 def test_validate_dcat_ap_2_legacy_graph_shapes_recommended():
 
-    graph = graph_from_dataset("ckan_full_dataset_dcat_ap_2_legacy.json")
+    graph = graph_from_dataset("ckan_full_dataset_dcat_ap_legacy.json")
 
     # dcat-ap_2.1.1_shacl_shapes_recommended.ttl: constraints concerning existance
     # of recommended properties.
@@ -138,7 +138,7 @@ def test_validate_dcat_ap_2_legacy_graph_shapes_recommended():
 )
 def test_validate_dcat_ap_2_graph_shapes_range():
 
-    graph = graph_from_dataset("ckan_full_dataset_dcat_ap_2_vocabularies.json")
+    graph = graph_from_dataset("ckan_full_dataset_dcat_ap_vocabularies.json")
 
     # dcat-ap_2.1.1_shacl_range.ttl: constraints concerning object range
     path = _get_shacl_file_path("dcat-ap_2.1.1_shacl_range.ttl")
@@ -159,6 +159,9 @@ def test_validate_dcat_ap_2_graph_shapes_range():
     known_failures = [
         "Value does not have class skos:Concept",
         "Value does not have class dcat:Dataset",
+        # Qualified relations
+        "Value does not conform to Shape :DcatResource_Shape. See details for more information.",
+        "The node is either a Catalog, Dataset or a DataService",
     ]
 
     assert set(failures) - set(known_failures) == set(), results_text
@@ -176,9 +179,49 @@ def test_validate_dcat_ap_2_graph_shapes_range():
 @pytest.mark.ckan_config("ckanext.dcat.rdf.profiles", "euro_dcat_ap_3")
 def test_validate_dcat_ap_3_graph():
 
-    graph = graph_from_dataset("ckan_full_dataset_dcat_ap_2_vocabularies.json")
+    graph = graph_from_dataset("ckan_full_dataset_dcat_ap_vocabularies.json")
 
     path = _get_shacl_file_path("dcat-ap_3_shacl_shapes.ttl")
+    r = validate(graph, shacl_graph=path)
+    conforms, results_graph, results_text = r
+
+    failures = [
+        str(t[2])
+        for t in results_graph.triples(
+            (
+                None,
+                URIRef("http://www.w3.org/ns/shacl#resultMessage"),
+                None,
+            )
+        )
+    ]
+
+    known_failures = [
+        "Value does not have class skos:Concept",
+        "Value does not have class dcat:Dataset",
+        # ckanext-dcat#381
+        "Value does not have class <http://www.w3.org/ns/locn#Geometry>",
+        "Value is not of Node Kind shacl:BlankNodeOrIRI"
+    ]
+
+    assert set(failures) - set(known_failures) == set(), results_text
+
+
+@pytest.mark.usefixtures("with_plugins", "clean_db")
+@pytest.mark.ckan_config("ckan.plugins", "dcat scheming_datasets")
+@pytest.mark.ckan_config(
+    "scheming.dataset_schemas", "ckanext.dcat.schemas:dcat_us_full.yaml"
+)
+@pytest.mark.ckan_config(
+    "scheming.presets",
+    "ckanext.scheming:presets.json ckanext.dcat.schemas:presets.yaml",
+)
+@pytest.mark.ckan_config("ckanext.dcat.rdf.profiles", "dcat_us_3")
+def test_validate_dcat_us_3_graph():
+
+    graph = graph_from_dataset("ckan_full_dataset_dcat_us_vocabularies.json")
+
+    path = _get_shacl_file_path("dcat-us_3.0_shacl_shapes.ttl")
     r = validate(graph, shacl_graph=path)
     conforms, results_graph, results_text = r
 

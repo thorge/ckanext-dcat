@@ -2,34 +2,40 @@ import datetime
 import json
 from urllib.parse import quote
 
-from dateutil.parser import parse as parse_date
-from rdflib import term, URIRef, BNode, Literal
-from rdflib.namespace import Namespace, RDF, XSD, SKOS, RDFS
-from geomet import wkt, InvalidGeoJSONException
-
-from ckantoolkit import config, url_for, asbool, aslist, get_action, ObjectNotFound
-from ckan.model.license import LicenseRegister
 from ckan.lib.helpers import resource_formats
-from ckanext.dcat.utils import DCAT_EXPOSE_SUBCATALOGS
-from ckanext.dcat.validators import is_year, is_year_month, is_date
+from ckan.model.license import LicenseRegister
+from ckantoolkit import ObjectNotFound, asbool, aslist, config, get_action, url_for
+from dateutil.parser import parse as parse_date
+from geomet import InvalidGeoJSONException, wkt
+from rdflib import BNode, Literal, URIRef, term, PROV
+from rdflib.namespace import ORG, RDF, RDFS, SKOS, XSD, Namespace
 
+from ckanext.dcat.utils import DCAT_EXPOSE_SUBCATALOGS
+from ckanext.dcat.validators import is_date, is_year, is_year_month
+
+CNT = Namespace("http://www.w3.org/2011/content#")
+CR = Namespace("http://mlcommons.org/croissant/")
 DCT = Namespace("http://purl.org/dc/terms/")
 DCAT = Namespace("http://www.w3.org/ns/dcat#")
 DCATAP = Namespace("http://data.europa.eu/r5r/")
+DCATUS = Namespace("http://resources.data.gov/ontology/dcat-us#")
 ADMS = Namespace("http://www.w3.org/ns/adms#")
 VCARD = Namespace("http://www.w3.org/2006/vcard/ns#")
 FOAF = Namespace("http://xmlns.com/foaf/0.1/")
 SCHEMA = Namespace("http://schema.org/")
-TIME = Namespace("http://www.w3.org/2006/time")
+TIME = Namespace("http://www.w3.org/2006/time#")
 LOCN = Namespace("http://www.w3.org/ns/locn#")
 GSP = Namespace("http://www.opengis.net/ont/geosparql#")
 OWL = Namespace("http://www.w3.org/2002/07/owl#")
 SPDX = Namespace("http://spdx.org/rdf/terms#")
 
 namespaces = {
+    "cnt": CNT,
+    "cr": CR,
     "dct": DCT,
     "dcat": DCAT,
     "dcatap": DCATAP,
+    "dcatus": DCATUS,
     "adms": ADMS,
     "vcard": VCARD,
     "foaf": FOAF,
@@ -39,6 +45,7 @@ namespaces = {
     "locn": LOCN,
     "gsp": GSP,
     "owl": OWL,
+    "org": ORG,
     "spdx": SPDX,
 }
 
@@ -47,6 +54,8 @@ PREFIX_MAILTO = "mailto:"
 GEOJSON_IMT = "https://www.iana.org/assignments/media-types/application/vnd.geo+json"
 
 DEFAULT_SPATIAL_FORMATS = ["wkt"]
+
+AGENTS_MAX_DEPTH = 5
 
 ROOT_DATASET_FIELDS = [
     'name',
@@ -69,7 +78,7 @@ class URIRefOrLiteral(object):
     Like CleanedURIRef, this is a factory class.
     """
 
-    def __new__(cls, value):
+    def __new__(cls, value, lang=None):
         try:
             stripped_value = value.strip()
             if isinstance(value, str) and (
@@ -83,11 +92,10 @@ class URIRefOrLiteral(object):
                 # URI is fine, return the object
                 return uri_obj
             else:
-                return Literal(value)
+                return Literal(value, lang=lang)
         except Exception:
             # In case something goes wrong: use Literal
-            return Literal(value)
-
+            return Literal(value, lang=lang)
 
 class CleanedURIRef(object):
     """Performs some basic URL encoding on value before creating an URIRef object.
@@ -123,6 +131,8 @@ class RDFProfile(object):
 
     _dataset_schema = None
 
+    _form_languages = None
+
     # Cache for mappings of licenses URL/title to ID built when needed in
     # _license().
     _licenceregister_cache = None
@@ -145,6 +155,10 @@ class RDFProfile(object):
 
         self.compatibility_mode = compatibility_mode
 
+        self._default_lang = config.get("ckan.locale_default", "en")
+        self._default_locale_lang = None
+
+
         try:
             schema_show = get_action("scheming_dataset_schema_show")
             try:
@@ -156,6 +170,9 @@ class RDFProfile(object):
 
         except KeyError:
             pass
+
+        if self._dataset_schema:
+            self._form_languages = self._dataset_schema.get("form_languages")
 
     def _datasets(self):
         """
@@ -176,6 +193,18 @@ class RDFProfile(object):
         """
         for distribution in self.g.objects(dataset, DCAT.distribution):
             yield distribution
+
+    def _get_default_locale_lang(self):
+        """
+        Returns the configured default locale without the region (eg `en` for `en_GB`).
+        Value is cached per instance as it is used in multiple places (publisher/contact parsing).
+        """
+        if self._default_locale_lang is None:
+            default_locale = config.get("ckan.locale_default", "") or ""
+            self._default_locale_lang = (
+                default_locale.split("_")[0] if default_locale else None
+            )
+        return self._default_locale_lang
 
     def _keywords(self, dataset_ref):
         """
@@ -201,26 +230,72 @@ class RDFProfile(object):
             return _object
         return None
 
-    def _object_value(self, subject, predicate):
+    def _object_value(self, subject, predicate, multilingual=False):
         """
         Given a subject and a predicate, returns the value of the object
 
         Both subject and predicate must be rdflib URIRef or BNode objects
 
         If found, the string representation is returned, else an empty string
+
+        If multilingual is True, a dict with the language codes as keys will be
+        returned for each language found. e.g.
+
+            {
+                "en": "Dataset title",
+                "es": "Título del conjunto de datos"
+            }
+
+        If one of the languages defined in `form_languages` in the schema is not
+        found in the graph, an empty string will be returned.
+
+            {
+                "en": "Dataset title",
+                "es": ""
+            }
+
         """
-        default_lang = config.get("ckan.locale_default", "en")
+        if multilingual:
+            return self._object_value_multilingual(subject, predicate)
         fallback = ""
         for o in self.g.objects(subject, predicate):
             if isinstance(o, Literal):
-                if o.language and o.language == default_lang:
+                if o.language and o.language == self._default_lang:
                     return str(o)
-                # Use first object as fallback if no object with the default language is available
+                # Use first object as fallback if no object with the default
+                # language is available
                 elif fallback == "":
                     fallback = str(o)
+            elif len(list(self.g.objects(o, RDFS.label))):
+                return str(next(self.g.objects(o, RDFS.label)))
             else:
                 return str(o)
         return fallback
+
+    def _object_value_multilingual(self, subject, predicate):
+        out = {}
+        for o in self.g.objects(subject, predicate):
+
+            if isinstance(o, Literal):
+                if o.language:
+                    out[o.language] = str(o)
+                else:
+                    out[self._default_lang] = str(o)
+            elif len(list(self.g.objects(o, RDFS.label))):
+                for label in self.g.objects(o, RDFS.label):
+                    if label.language:
+                        out[label.language] = str(label)
+                    else:
+                        out[self._default_lang] = str(label)
+            else:
+                out[self._default_lang] = str(o)
+
+        if self._form_languages:
+            for lang in self._form_languages:
+                if lang not in out:
+                    out[lang] = ""
+
+        return out
 
     def _object_value_multiple_predicate(self, subject, predicates):
         """
@@ -299,9 +374,44 @@ class RDFProfile(object):
 
         Both subject and predicate must be rdflib URIRef or BNode  objects
 
-        If no values found, returns an empty string
+        If no values found, returns an empty list
         """
         return [str(o) for o in self.g.objects(subject, predicate)]
+
+    def _object_value_list_multilingual(self, subject, predicate):
+        """
+        Given a subject and a predicate, returns a dict with the language codes
+        as keys and the list of object values as values. e.g.
+
+            {
+                "en": ["Oaks", "Pines"],
+                "es": ["Robles", "Pinos"],
+            }
+
+        If one of the languages defined in `form_languages` in the schema is not
+        found in the graph, an empty list will be returned.
+
+            {
+                "en": ["Oaks", "Pines"],
+                "es": [],
+            }
+
+        Both subject and predicate must be rdflib URIRef or BNode  objects
+
+        If no values found, returns an empty list
+        """
+        out = {}
+        for o in self.g.objects(subject, predicate):
+            lang = o.language or self._default_lang
+            if lang not in out:
+                out[lang] = []
+            out[lang].append(str(o))
+
+        if self._form_languages:
+            for lang in self._form_languages:
+                if lang not in out:
+                    out[lang] = []
+        return out
 
     def _get_vcard_property_value(
         self, subject, predicate, predicate_string_property=None
@@ -338,9 +448,6 @@ class RDFProfile(object):
 
         It checks for time intervals defined with DCAT, W3C Time hasBeginning & hasEnd
         and schema.org startDate & endDate.
-
-        Note that partial dates will be expanded to the first month / day
-        value, eg '1904' -> '1904-01-01'.
 
         Returns a tuple with the start and end date values, both of which
         can be None if not found
@@ -419,62 +526,91 @@ class RDFProfile(object):
         else:
             dataset_dict["extras"].append({"key": key, "value": value})
 
-    def _publisher(self, subject, predicate):
+    def _agents_details(self, subject, predicate, _visited=None, _depth=0):
         """
-        Returns a dict with details about a dct:publisher entity, a foaf:Agent
+        Returns a list of dicts with details about a foaf:Agent property, e.g.
+        dct:publisher or dct:creator entity.
 
         Both subject and predicate must be rdflib URIRef or BNode objects
 
         Examples:
 
-        <dct:publisher>
+        <dct:publisher> or <dct:creator>
             <foaf:Organization rdf:about="http://orgs.vocab.org/some-org">
                 <foaf:name>Publishing Organization for dataset 1</foaf:name>
                 <foaf:mbox>contact@some.org</foaf:mbox>
                 <foaf:homepage>http://some.org</foaf:homepage>
                 <dct:type rdf:resource="http://purl.org/adms/publishertype/NonProfitOrganisation"/>
             </foaf:Organization>
-        </dct:publisher>
 
-        {
-            'uri': 'http://orgs.vocab.org/some-org',
-            'name': 'Publishing Organization for dataset 1',
-            'email': 'contact@some.org',
-            'url': 'http://some.org',
-            'type': 'http://purl.org/adms/publishertype/NonProfitOrganisation',
-        }
-
-        <dct:publisher rdf:resource="http://publications.europa.eu/resource/authority/corporate-body/EURCOU" />
-
-        {
-            'uri': 'http://publications.europa.eu/resource/authority/corporate-body/EURCOU'
-        }
-
-        Returns keys for uri, name, email, url and type with the values set to
-        an empty string if they could not be found
+        Returns keys for uri, name, email, url, type, and identifier with the values set to
+        an empty string if they could not be found.
         """
 
-        publisher = {}
+        agents = []
+        if _depth >= AGENTS_MAX_DEPTH:
+            return agents
+
+        if _visited is None:
+            _visited = frozenset()
+
+        default_lang = self._get_default_locale_lang()
 
         for agent in self.g.objects(subject, predicate):
+            if agent in _visited:
+                continue
+            agent_details = {}
+            agent_details["uri"] = str(agent) if isinstance(agent, term.URIRef) else ""
 
-            publisher["uri"] = str(agent) if isinstance(agent, term.URIRef) else ""
+            names = list(self.g.objects(agent, FOAF.name))
+            translations = {}
+            fallback_name = ""
+            for name_literal in names:
+                if isinstance(name_literal, Literal):
+                    value = str(name_literal)
+                    lang = name_literal.language
+                    if lang:
+                        translations[lang] = value
+                    elif not fallback_name:
+                        fallback_name = value
+                elif not fallback_name:
+                    fallback_name = str(name_literal)
 
-            publisher["name"] = self._object_value(agent, FOAF.name)
+            if translations:
+                agent_details["name_translated"] = translations
+                if default_lang and translations.get(default_lang):
+                    agent_details["name"] = translations[default_lang]
+                else:
+                    agent_details["name"] = fallback_name or next(iter(translations.values()))
+            else:
+                agent_details["name"] = fallback_name
 
-            publisher["email"] = self._object_value(agent, FOAF.mbox)
+            agent_details["email"] = self._without_mailto(
+                self._object_value(agent, FOAF.mbox)
+            )
+            if not agent_details["email"]:
+                agent_details["email"] = self._without_mailto(
+                    self._object_value(agent, VCARD.hasEmail)
+                )
+            agent_details["url"] = self._object_value(agent, FOAF.homepage)
+            agent_details["type"] = self._object_value(agent, DCT.type)
+            agent_details["identifier"] = self._object_value(agent, DCT.identifier)
 
-            publisher["url"] = self._object_value(agent, FOAF.homepage)
+            acted_orgs = self._agents_details(
+                agent,
+                PROV.actedOnBehalfOf,
+                _visited=_visited | {agent},
+                _depth=_depth + 1,
+            )
+            if acted_orgs:
+                agent_details["actedOnBehalfOf"] = acted_orgs
 
-            publisher["type"] = self._object_value(agent, DCT.type)
-
-            publisher['identifier'] = self._object_value(agent, DCT.identifier)
-
-        return publisher
+            agents.append(agent_details)
+        return agents
 
     def _contact_details(self, subject, predicate):
         """
-        Returns a dict with details about a vcard expression
+        Returns a list of dicts with details about vcard expressions
 
         Both subject and predicate must be rdflib URIRef or BNode objects
 
@@ -482,21 +618,66 @@ class RDFProfile(object):
         an empty string if they could not be found
         """
 
-        contact = {}
+        contacts = []
+        default_lang = self._get_default_locale_lang()
 
         for agent in self.g.objects(subject, predicate):
 
-            contact["uri"] = str(agent) if isinstance(agent, term.URIRef) else ""
+            contact = {}
+            contact["uri"] = str(agent) if isinstance(agent, URIRef) else ""
 
             contact["name"] = self._get_vcard_property_value(
                 agent, VCARD.hasFN, VCARD.fn
             )
 
+            name_literals = []
+            for literal in self.g.objects(agent, VCARD.fn):
+                name_literals.append(literal)
+            for value in self.g.objects(agent, VCARD.hasFN):
+                if isinstance(value, Literal):
+                    name_literals.append(value)
+                elif isinstance(value, BNode):
+                    name_literals.extend(self.g.objects(value, VCARD.hasValue))
+                else:
+                    name_literals.append(value)
+
+            translations = {}
+            fallback_name = contact.get("name", "")
+            for literal in name_literals:
+                if isinstance(literal, Literal):
+                    value = str(literal)
+                    lang = literal.language
+                    if lang:
+                        translations[lang] = value
+                    elif not fallback_name:
+                        fallback_name = value
+                elif not fallback_name:
+                    fallback_name = str(literal)
+
+            if translations:
+                contact["name_translated"] = translations
+                if default_lang and translations.get(default_lang):
+                    contact["name"] = translations[default_lang]
+                elif fallback_name:
+                    contact["name"] = fallback_name
+                else:
+                    contact["name"] = next(
+                        (value for value in translations.values() if value), ""
+                    )
+            elif fallback_name and not contact.get("name"):
+                contact["name"] = fallback_name
+
             contact["email"] = self._without_mailto(
                 self._get_vcard_property_value(agent, VCARD.hasEmail)
             )
 
-        return contact
+            contact["identifier"] = self._get_vcard_property_value(agent, VCARD.hasUID)
+
+            contact["url"] = self._get_vcard_property_value(agent, VCARD.hasURL)
+
+            contacts.append(contact)
+
+        return contacts
 
     def _parse_geodata(self, spatial, datatype, cur_value):
         """
@@ -728,45 +909,192 @@ class RDFProfile(object):
                     items = value.split(",")
                 else:
                     items = [value]  # Normal text value
+        elif isinstance(value, ((int, float, complex))):
+            items = [value]  # number
+
         return items
+
+    def _add_agent_to_graph(self, subject_ref, predicate, agent_dict):
+        """
+        Serializes a foaf:Agent or foaf:Organization with optional subfields into the RDF graph.
+
+        Parameters:
+        - subject_ref: The RDF subject (dataset, activity, etc.)
+        - predicate: The RDF predicate (e.g., dct:publisher, prov:wasAssociatedWith, dcat:agent)
+        - agent_dict: A dict with agent metadata (e.g., name, email, homepage, type, identifier, actedOnBehalfOf)
+        """
+        uri = agent_dict.get("uri", "").strip()
+
+        agent_ref = URIRefOrLiteral(uri) if uri else BNode()
+
+        self.g.add((subject_ref, predicate, agent_ref))
+        self.g.add((agent_ref, RDF.type, FOAF.Organization))
+        self.g.add((agent_ref, RDF.type, FOAF.Agent))
+
+        name_translated = agent_dict.get("name_translated")
+        translated_values = set()
+        if isinstance(name_translated, dict):
+            for lang, values in name_translated.items():
+                if not values:
+                    continue
+                if isinstance(values, (list, tuple)):
+                    iterable = values
+                else:
+                    iterable = [values]
+                for value in iterable:
+                    if value:
+                        self.g.add((agent_ref, FOAF.name, Literal(value, lang=lang)))
+                        translated_values.add((lang, value))
+
+        if agent_dict.get("name"):
+            name_value = agent_dict["name"]
+            if not translated_values or all(val != name_value for _, val in translated_values):
+                self.g.add((agent_ref, FOAF.name, Literal(name_value)))
+        if agent_dict.get("email"):
+            email = agent_dict["email"]
+            if not email.startswith("mailto:"):
+                email = f"mailto:{email}"
+            self.g.add((agent_ref, FOAF.mbox, URIRef(email)))
+        if agent_dict.get("url"):
+            self.g.add((agent_ref, FOAF.homepage, URIRef(agent_dict["url"])))
+        if agent_dict.get("homepage"):
+            self.g.add((agent_ref, FOAF.homepage, URIRef(agent_dict["homepage"])))
+        if agent_dict.get("type"):
+            self.g.add((agent_ref, DCT.type, URIRef(agent_dict["type"])))
+        if agent_dict.get("identifier"):
+            self.g.add((agent_ref, DCT.identifier, Literal(agent_dict["identifier"])))
+
+        for sub_org in agent_dict.get("actedOnBehalfOf", []):
+            if sub_org.get("name") or sub_org.get("name_translated"):
+                org_ref = BNode()
+                self.g.add((agent_ref, PROV.actedOnBehalfOf, org_ref))
+                self.g.add((org_ref, RDF.type, PROV.Organization))
+
+                sub_translations = sub_org.get("name_translated", {}) or {}
+                if isinstance(sub_translations, dict):
+                    for lang, values in sub_translations.items():
+                        if not values:
+                            continue
+                        if isinstance(values, (list, tuple)):
+                            iterable = values
+                        else:
+                            iterable = [values]
+                        for value in iterable:
+                            if value:
+                                self.g.add((org_ref, FOAF.name, Literal(value, lang=lang)))
+
+                if sub_org.get("name"):
+                    self.g.add((org_ref, FOAF.name, Literal(sub_org["name"])))
+
+        return agent_ref
+
+    def _add_contact_to_graph(self, subject, predicate, contact):
+        contact_uri = contact.get("uri")
+        if contact_uri:
+            contact_details = CleanedURIRef(contact_uri)
+        else:
+            contact_details = BNode()
+
+        self.g.add((contact_details, RDF.type, VCARD.Kind))
+        self.g.add((subject, predicate, contact_details))
+
+        self._add_triple_from_dict(
+            contact, contact_details, VCARD.fn, "name_translated", ["name"]
+        )
+        self._add_triple_from_dict(
+            contact,
+            contact_details,
+            VCARD.hasEmail,
+            "email",
+            _type=URIRef,
+            value_modifier=self._add_mailto,
+        )
+        self._add_triple_from_dict(
+            contact,
+            contact_details,
+            VCARD.hasUID,
+            "identifier",
+            _type=URIRefOrLiteral,
+        )
+        self._add_triple_from_dict(
+            contact,
+            contact_details,
+            VCARD.hasURL,
+            "url",
+            _type=URIRef,
+        )
 
     def _add_spatial_value_to_graph(self, spatial_ref, predicate, value):
         """
-        Adds spatial triples to the graph. Assumes that value is a GeoJSON string
-        or object.
+        Adds spatial triples to the graph. Assumes that value is a WKT string or a
+        GeoJSON string or object.
         """
+        value_is_wkt = None
+        value_is_geojson = None
+
         spatial_formats = aslist(
-            config.get(
-                "ckanext.dcat.output_spatial_format", DEFAULT_SPATIAL_FORMATS
-            )
+            config.get("ckanext.dcat.output_spatial_format", DEFAULT_SPATIAL_FORMATS)
         )
 
         if isinstance(value, str):
             try:
-                value = json.loads(value)
+                value = json.dumps(json.loads(value))
+                value_is_geojson = True
             except (TypeError, ValueError):
-                return
+                try:
+                    wkt.loads(value)
+                    value_is_wkt = True
+                except ValueError:
+                    return
+        elif isinstance(value, dict):
+            value = json.dumps(value)
+            value_is_geojson = True
+        else:
+            return
 
         if "wkt" in spatial_formats:
-            # WKT, because GeoDCAT-AP says so
-            try:
+            if value_is_geojson:
+                # Transform geojson -> wkt
+                try:
+                    wkt_value = wkt.dumps(json.loads(value), decimals=4)
+                except (TypeError, ValueError, InvalidGeoJSONException):
+                    wkt_value = None
+            else:
+                wkt_value = value
+
+            if wkt_value:
                 self.g.add(
                     (
                         spatial_ref,
                         predicate,
                         Literal(
-                            wkt.dumps(value, decimals=4),
+                            wkt_value,
                             datatype=GSP.wktLiteral,
                         ),
                     )
                 )
-            except (TypeError, ValueError, InvalidGeoJSONException):
-                pass
 
         if "geojson" in spatial_formats:
-            # GeoJSON
-            self.g.add((spatial_ref, predicate, Literal(json.dumps(value), datatype=GEOJSON_IMT)))
+            if value_is_wkt:
+                # Transform wkt -> geojson
+                try:
+                    geojson_value = json.dumps(wkt.loads(value))
+                except (TypeError, ValueError, InvalidGeoJSONException):
+                    geojson_value = None
+            else:
+                geojson_value = value
 
+            if geojson_value:
+                self.g.add(
+                    (
+                        spatial_ref,
+                        predicate,
+                        Literal(
+                            geojson_value,
+                            datatype=GEOJSON_IMT
+                        )
+                    )
+                )
 
     def _add_spatial_to_dict(self, dataset_dict, key, spatial):
         if spatial.get(key):
@@ -776,6 +1104,45 @@ class RDFProfile(object):
                     "value": spatial.get(key),
                 }
             )
+
+    def _add_statement_to_graph(self, data_dict, key, subject, predicate, _class=None):
+        """
+        Adds a statement property to the graph.
+        If it is a Literal value, it is added as a node (with a class if provided)
+        with a RDFS.label property, eg:
+
+            dct:accessRights [ a dct:RightsStatement ;
+                rdfs:label "Statement about access rights" ] ;
+
+        An URI can also be used:
+
+            dct:accessRights <https://example.org/vocab/access-right/TODO/PUBLIC> ;
+
+            [...]
+
+            <https://example.org/vocab/access-right/TODO/PUBLIC> a dct:RightsStatement .
+        """
+        value = self._get_dict_value(data_dict, key)
+        if value:
+            if isinstance(value, dict):
+                _objects = []
+                for lang in value:
+                    _objects.append(URIRefOrLiteral(value[lang], lang))
+            else:
+                _objects = [URIRefOrLiteral(value)]
+            statement_ref = None
+            for _object in _objects:
+                if isinstance(_object, Literal):
+                    if not statement_ref:
+                        statement_ref = BNode()
+                        self.g.add((subject, predicate, statement_ref))
+                        if _class:
+                            self.g.add((statement_ref, RDF.type, _class))
+                    self.g.add((statement_ref, RDFS.label, _object))
+                else:
+                    self.g.add((subject, predicate, _object))
+                    if _class:
+                        self.g.add((_object, RDF.type, _class))
 
     def _schema_field(self, key):
         """
@@ -800,6 +1167,32 @@ class RDFProfile(object):
         for field in self._dataset_schema["resource_fields"]:
             if field["field_name"] == key:
                 return field
+
+    def _multilingual_dataset_fields(self):
+        """
+        Return a list of field names in the dataset shema that have multilingual
+        values (i.e. that use one of the fluent presets)
+        """
+        return self._multilingual_fields(entity="dataset")
+
+    def _multilingual_resource_fields(self):
+        """
+        Return a list of field names in the resource schema that have multilingual
+        values (i.e. that use one of the fluent presets)
+        """
+        return self._multilingual_fields(entity="resource")
+
+    def _multilingual_fields(self, entity="dataset"):
+        if not self._dataset_schema:
+            return []
+
+        out = []
+        for field in self._dataset_schema[f"{entity}_fields"]:
+            if field.get("validators") and any(
+                v for v in field["validators"].split() if v.startswith("fluent")
+            ):
+                out.append(field["field_name"])
+        return out
 
     def _set_dataset_value(self, dataset_dict, key, value):
         """
@@ -927,7 +1320,16 @@ class RDFProfile(object):
         elif value and date_value:
             self._add_date_triple(subject, predicate, value, _type)
         elif value:
+            # If it is a dict, we assume it's a fluent multilingual field
+            if isinstance(value, dict):
+                # We assume that all translated field values are Literals
+                for lang, translated_value in value.items():
+                    object = Literal(translated_value, datatype=_datatype, lang=lang)
+                    self.g.add((subject, predicate, object))
+                return
+
             # Normal text value
+
             # ensure URIRef items are preprocessed (space removal/url encoding)
             if _type == URIRef:
                 _type = CleanedURIRef
@@ -1133,10 +1535,13 @@ class RDFProfile(object):
             if val:
                 out.append({"key": key, "value": val})
 
+        publishers = self._agents_details(catalog_ref, DCT.publisher)
+        if publishers:
+            publisher = publishers[0]
         out.append(
             {
                 "key": "source_catalog_publisher",
-                "value": json.dumps(self._publisher(catalog_ref, DCT.publisher)),
+                "value": json.dumps(publisher),
             }
         )
         return out

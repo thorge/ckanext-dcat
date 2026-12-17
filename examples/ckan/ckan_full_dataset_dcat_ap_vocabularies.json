@@ -15,14 +15,14 @@
     "issued": "2024-05-01",
     "modified": "2024-05-05",
     "identifier": "xx-some-dataset-id-yy",
-    "frequency": "monthly",
-    "provenance": "Statement about provenance",
-    "dcat_type": "test-type",
+    "frequency": "http://publications.europa.eu/resource/authority/frequency/MONTHLY",
+    "provenance": "https://example.org/some-provenance-statement.html",
+    "dcat_type": "http://purl.org/dc/dcmitype/Dataset",
     "version_notes": "Some version notes",
-    "access_rights": "Statement about access rights",
+    "access_rights": "http://publications.europa.eu/resource/authority/access-right/PUBLIC",
     "alternate_identifier": [
-        "alt-id-1",
-        "alt-id-2"
+        "https://org1.example.org/datasets/alt-id-1",
+        "https://org2.example.org/datasets/alt-id-2"
     ],
     "theme": [
         "https://example.org/uri/theme1",
@@ -30,20 +30,19 @@
         "https://example.org/uri/theme3"
     ],
     "language": [
-        "en",
-        "ca",
-        "es"
+        "http://publications.europa.eu/resource/authority/language/ENG",
+        "http://publications.europa.eu/resource/authority/language/SPA",
+        "http://publications.europa.eu/resource/authority/language/CAT"
     ],
     "documentation": [
         "https://example.org/some-doc.html"
     ],
     "conforms_to": [
-        "Standard 1",
-        "Standard 2"
+        "https://joinup.ec.europa.eu/collection/semic-support-centre/solution/dcat-application-profile-data-portals-europe/release/211",
+        "https://joinup.ec.europa.eu/collection/semic-support-centre/solution/dcat-application-profile-data-portals-europe/release/210"
     ],
     "is_referenced_by": [
-        "https://doi.org/10.1038/sdata.2018.22",
-        "test_isreferencedby"
+        "https://doi.org/10.1038/sdata.2018.22"
     ],
     "applicable_legislation": [
         "http://data.europa.eu/eli/reg_impl/2023/138/oj",
@@ -59,12 +58,19 @@
             "email": "contact2@example.org"
         }
     ],
+    "creator": [
+        {
+            "name": "Test Creator",
+            "email": "creator@example.org",
+            "url": "https://example.org"
+        }
+    ],
     "publisher": [
         {
             "name": "Test Publisher",
             "email": "publisher@example.org",
             "url": "https://example.org",
-            "type": "public_body"
+            "type": "http://publications.europa.eu/resource/authority/corporate-body-classification/CB_INT"
         }
     ],
     "temporal_coverage": [
@@ -142,12 +148,20 @@
         }
     ],
     "spatial_resolution_in_meters": 1.5,
+    "qualified_relation": [
+        {
+            "uri": "",
+            "relation": "http://example.com/dataset/3.141592",
+            "role": "http://www.iana.org/assignments/relation/related"
+        }
+    ],
     "resources": [
         {
             "name": "Resource 1",
             "description": "Some description",
             "url": "https://example.com/data.csv",
-            "format": "CSV",
+            "format": "http://publications.europa.eu/resource/authority/file-type/CSV",
+            "mimetype": "http://www.iana.org/assignments/media-types/text/csv",
             "availability": "http://publications.europa.eu/resource/authority/planned-availability/EXPERIMENTAL",
             "compress_format": "http://www.iana.org/assignments/media-types/application/gzip",
             "package_format": "http://publications.europa.eu/resource/authority/file-type/TAR",
@@ -159,12 +173,18 @@
             "download_url": "https://example.com/data.csv",
             "issued": "2024-05-01T01:20:33",
             "modified": "2024-05-05T09:33:20",
-            "license": "http://creativecommons.org/licenses/by/3.0/",
-            "rights": "Some stament about rights",
+            "temporal_resolution": "PT15M",
+            "spatial_resolution_in_meters": 1.5,
+            "license": "http://publications.europa.eu/resource/authority/licence/CC_BYNC_4_0",
+            "rights": "http://publications.europa.eu/resource/authority/access-right/PUBLIC",
+            "conforms_to": [
+                "https://joinup.ec.europa.eu/collection/semic-support-centre/solution/dcat-application-profile-data-portals-europe/release/211",
+                "https://joinup.ec.europa.eu/collection/semic-support-centre/solution/dcat-application-profile-data-portals-europe/release/210"
+            ],
             "language": [
-                "en",
-                "ca",
-                "es"
+                "http://publications.europa.eu/resource/authority/language/ENG",
+                "http://publications.europa.eu/resource/authority/language/SPA",
+                "http://publications.europa.eu/resource/authority/language/CAT"
             ],
             "access_services": [
                 {
